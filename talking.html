@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Talking Cookie</title>
+<style>
+:root{color-scheme:dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;background:#2b2147;color:#fff;font-family:system-ui,sans-serif;text-align:center;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;max-width:420px;margin:auto;touch-action:none}
+#bar{display:flex;gap:10px;justify-content:center;padding:6px}
+button{font:800 18px system-ui;border:0;border-radius:18px;background:#ffd66b;color:#2b2147;padding:14px 16px}
+#msg{min-height:22px;color:#cbbfff;font-size:15px}
+</style>
+</head>
+<body>
+<canvas id="c" width="360" height="460"></canvas>
+<p id="msg">Tap Cookie, feed him, or turn on the mic and talk!</p>
+<div id="bar"><button id="mic">🎤 Talk</button><button id="feed">🍪 Feed</button><button id="sleep">😴 Sleep</button></div>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d'),$=id=>document.getElementById(id);
+let ac,an,hunger=80,joy=60,asleep=false,squash=0,chew=0,open=0,talk=0,listen=0,bits=[],blink=0,mic=false,busy=false,rec=[],recLen=0,quiet=0,recording=false;
+function ctx(){if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=512;an.connect(ac.destination)}ac.resume();return ac}
+function tone(f,t,d,type='sine',v=.2){const a=ctx(),o=a.createOscillator(),n=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*1.6,t+d*.5);o.frequency.exponentialRampToValueAtTime(f*1.1,t+d);n.gain.setValueAtTime(v,t);n.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(n).connect(an);o.start(t);o.stop(t+d)}
+function giggle(){const a=ctx();for(let i=0;i<4;i++)tone(520+i*70,a.currentTime+i*.11,.1,'triangle');talk=.5}
+function say(t){$('msg').textContent=t}
+function poke(x,y){
+if(asleep){asleep=false;say('Yawn... good morning!');return}
+squash=1;joy=Math.min(100,joy+8);
+if(y>270){giggle();say('Hehe, that tickles!')}else{const a=ctx();tone(330,a.currentTime,.18,'square',.12);say('Ouch! Boop!')}
+}
+cv.onpointerdown=e=>{const r=cv.getBoundingClientRect();poke((e.clientX-r.left)/r.width*360,(e.clientY-r.top)/r.height*460)};
+$('feed').onclick=()=>{if(asleep)return say('Shh, Cookie is sleeping.');hunger=Math.min(100,hunger+30);chew=2;const a=ctx();for(let i=0;i<5;i++)tone(180,a.currentTime+i*.3,.12,'square',.1);for(let i=0;i<14;i++)bits.push({x:180,y:300,vx:(Math.random()-.5)*160,vy:-Math.random()*120,t:1});say('Nom nom nom! Yummy!')};
+$('sleep').onclick=()=>{asleep=!asleep;say(asleep?'Zzz... goodnight Cookie.':'Cookie is awake!')};
+$('mic').onclick=async()=>{
+if(mic)return say('Mic is on. Just talk!');
+try{
+const a=ctx(),s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+const src=a.createMediaStreamSource(s),p=a.createScriptProcessor(4096,1,1),z=a.createGain();z.gain.value=0;
+p.onaudioprocess=e=>{
+if(busy||asleep)return;
+const d=e.inputBuffer.getChannelData(0);let sum=0;for(let i=0;i<d.length;i++)sum+=d[i]*d[i];
+const rms=Math.sqrt(sum/d.length);listen=Math.min(1,rms*12);
+if(rms>.035){recording=true;quiet=0}else if(recording)quiet+=d.length;
+if(recording){rec.push(new Float32Array(d));recLen+=d.length;
+if(quiet>a.sampleRate*.7||recLen>a.sampleRate*6){
+const keep=recLen;recording=false;
+if(keep>a.sampleRate*.5)playBack(keep);rec=[];recLen=0;quiet=0}}
+};
+src.connect(p);p.connect(z).connect(a.destination);mic=true;$('mic').textContent='🎤 Listening';say('Say something to Cookie!');
+}catch(e){say('Mic blocked. Allow the microphone and try again.')}
+};
+function playBack(len){
+const a=ctx(),b=a.createBuffer(1,len,a.sampleRate);let o=0;for(const c of rec){b.getChannelData(0).set(c,o);o+=c.length}
+const s=a.createBufferSource();s.buffer=b;s.playbackRate.value=1.7;s.connect(an);busy=true;talk=len/a.sampleRate/1.7+.2;
+s.onended=()=>{busy=false;joy=Math.min(100,joy+5)};s.start();say('Cookie repeats you!');
+}
+function lvl(){if(!an||!busy)return 0;const d=new Uint8Array(an.fftSize);an.getByteTimeDomainData(d);let m=0;for(const v of d)m=Math.max(m,Math.abs(v-128));return Math.min(1,m/70)}
+function dot(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+let last=performance.now();
+function frame(t){
+const dt=Math.min(.05,(t-last)/1000);last=t;
+hunger=Math.max(0,hunger-dt*.6);joy=Math.max(0,joy-dt*.4);squash=Math.max(0,squash-dt*3);chew=Math.max(0,chew-dt);talk=Math.max(0,talk-dt);blink-=dt;if(blink<-3)blink=.15;
+const l=lvl(),targetOpen=chew>0?(Math.sin(t/90)+1)*.35:Math.max(l,talk>0&&!busy?.5+Math.sin(t/60)*.4:0);
+open+=(targetOpen-open)*.4;
+g.clearRect(0,0,360,460);
+const sx=1+Math.sin(squash*6)*.08*squash,sy=1-Math.sin(squash*6)*.08*squash;
+g.save();g.translate(180,420);g.scale(sx,sy);g.translate(-180,-420);
+g.fillStyle='#0004';g.beginPath();g.ellipse(180,425,100,16,0,0,7);g.fill();
+dot(110,335,24,'#d99a52');dot(250,335,24,'#d99a52');
+dot(180,270,125,'#e8b06a');dot(180,262,125,'#f0be7c');
+g.fillStyle='#4a2c1a';[[100,200],[250,190],[130,325],[230,330],[170,160],[85,280],[275,270]].forEach(([x,y])=>{g.beginPath();g.ellipse(x,y,9,6,x%2?.5:-.5,0,7);g.fill()});
+dot(125,288,14,'#ff9aa8aa');dot(235,288,14,'#ff9aa8aa');
+const shut=asleep||blink>0;
+for(const x of[140,220]){if(shut){g.strokeStyle='#3a2415';g.lineWidth=4;g.beginPath();g.arc(x,252,12,.2,2.9);g.stroke()}else{dot(x,250,17+listen*5,'#fff');dot(x+2,252,9,'#2a1a10');dot(x+6,247,3.5,'#fff')}}
+g.fillStyle='#7a2a2a';g.beginPath();g.ellipse(180,305,22,6+open*24,0,0,7);g.fill();
+if(open>.25){g.fillStyle='#ff7a8a';g.beginPath();g.ellipse(180,315+open*6,12,6,0,0,7);g.fill()}
+if(!open||open<.1){g.strokeStyle='#7a2a2a';g.lineWidth=4;g.beginPath();g.arc(180,296,20,.15,2.99);g.stroke()}
+g.restore();
+if(asleep){g.fillStyle='#fff';g.font='bold 28px system-ui';g.fillText('Z',280,130-Math.sin(t/400)*8);g.font='bold 20px system-ui';g.fillText('z',305,105)}
+for(const b of bits){b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy+=300*dt;b.t-=dt;g.globalAlpha=Math.max(0,b.t);dot(b.x,b.y,4,'#c68642')}
+g.globalAlpha=1;bits=bits.filter(b=>b.t>0);
+g.font='bold 16px system-ui';g.textAlign='left';
+for(const [i,[n,v,c]] of [['🍪',hunger,'#ffd66b'],['❤️',joy,'#ff6b8b']].entries()){g.fillStyle='#fff';g.fillText(n,14,34+i*30);g.fillStyle='#fff3';g.fillRect(44,20+i*30,140,14);g.fillStyle=c;g.fillRect(44,20+i*30,140*v/100,14)}
+if(hunger<20&&!asleep){g.fillStyle='#ff9a9a';g.fillText('Cookie is hungry!',200,32)}
+requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
