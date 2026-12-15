@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cookie &amp; Nilu</title>
+<meta name="claude:search" content="A six level story platformer about Cookie, who crosses dangerous lands to rescue his wife Nilu, ending in a team battle where both play together. Works with touch buttons or keyboard.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+body{margin:0;background:#241b3a;color:#fff;font-family:system-ui,sans-serif;text-align:center;user-select:none;-webkit-user-select:none}
+#box{position:relative;max-width:min(900px,150vh);margin:auto}
+canvas{display:block;width:100%;aspect-ratio:16/9}
+#story{position:absolute;inset:0;background:#241b3af2;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:8px 18px;overflow:auto}
+#story[hidden]{display:none}
+h2{margin:4px;color:#ffd66b}#text{max-width:40ch;line-height:1.45;margin:6px}
+button{font:800 18px system-ui;border:0;border-radius:16px;background:#ffd66b;color:#241b3a;padding:10px 20px;touch-action:none}
+#pad{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;padding:14px 6px}
+#pad button{min-width:80px;padding:20px 14px}
+</style>
+</head>
+<body>
+<div id="box"><canvas id="c" width="640" height="360"></canvas>
+<div id="story"><h2 id="title"></h2><p id="text"></p><button id="next">Continue</button></div></div>
+<div id="pad">
+<button data-k="left">◀</button><button data-k="right">▶</button><button data-k="jump">Jump</button>
+<button id="swap" hidden>Switch</button><button id="light" hidden>Light</button>
+</div>
+<p>Keys: arrows to move, Space to jump, S to switch, F for light</p>
+<script>
+const $=id=>document.getElementById(id),g=$('c').getContext('2d');
+const L=[
+{n:'Mango Village',sky:['#8fd3ff','#fff1c9'],hill:'#7cc36e',soil:'#8a5a3b',len:9000,story:'Cookie and Nilu lived happily in Mango Village. One evening the Shadow King carried Nilu away. Find 3 keys and reach her!',end:'Cookie opened the cage! But a dark wind swept Nilu into the forest.'},
+{n:'Whispering Forest',sky:['#4f9d8f','#d5f0b0'],hill:'#2f6b4f',soil:'#4a3426',len:10500,story:'“Cookie, follow the fireflies!” Nilu’s voice echoes between the trees. Watch out for thorns.',end:'Nilu slipped her ring into Cookie’s hand before the shadows pulled her towards the river.'},
+{n:'Broken River',sky:['#ff9e7a','#ffe0a8'],hill:'#c96f6f',soil:'#5b4a66',len:12000,story:'The bridges are broken and the gaps are wide. Nilu is waiting on the other side.',end:'“He fears light,” Nilu whispered, just before the King dragged her into the desert.'},
+{n:'Burning Desert',sky:['#ffc857','#ffefc2'],hill:'#e0a35a',soil:'#a0603a',len:13000,story:'The shadows are faster under the burning sun. Cookie will not give up.',end:'Cookie found an old lantern. Nilu was already being taken to the Shadow Castle.'},
+{n:'Shadow Castle',sky:['#2b2350','#8a5a8f'],hill:'#3d2f5e',soil:'#2a2438',len:14000,story:'The last gate. Collect the 3 keys and set Nilu free for good.',end:'Nilu is free! She takes the lantern. “Now we fight him together.”'},
+{n:'Together',sky:['#1b1436','#d9668a'],hill:'#4b2a55',soil:'#30203f',len:1300,story:'Switch between Nilu and Cookie. Nilu’s Light breaks the King’s shield. Then Cookie jumps on his head. Hit him 8 times!',end:'The Shadow King fades away. Cookie and Nilu walk home, hand in hand. The End ❤️'}];
+let lv=0,p,segs,plats,foes,spikes,coins,keys,boss,orbs,beam,hearts,score=0,check,cam,hurtT,who=0,trail,on=false,then,cool=0,msg='',msgT=0;
+const input={};
+try{lv=Math.min(5,+localStorage.getItem('cn-level')||0)}catch(e){}
+function story(t,x,fn){on=false;for(const k in input)input[k]=0;$('title').textContent=t;$('text').textContent=x;$('story').hidden=false;then=fn}
+$('next').onclick=()=>{$('story').hidden=true;then()};
+let seed;const rnd=(a,b)=>{seed=(seed*16807)%2147483647;return a+(seed/2147483647)*(b-a)};
+function build(){
+const l=L[lv];seed=1234+lv*77;segs=[];plats=[];foes=[];spikes=[];coins=[];keys=[];orbs=[];boss=null;beam=null;
+if(lv==5){segs=[{x:0,w:l.len}];boss={x:900,y:220,w:80,h:90,hp:8,dir:-1,open:0,shot:2,safe:0}}
+else{
+let x=0,i=0;
+while(x<l.len){
+const w=i?rnd(360,720):500;segs.push({x,w});
+if(i){
+if(i%2){const px=x+rnd(60,w-200);plats.push({x:px,y:225,w:130});coins.push({x:px+40,y:195},{x:px+90,y:195})}
+else for(let k=0;k<3;k++)coins.push({x:x+120+k*40,y:280});
+const n=1+(lv>2&&w>520?1:0);
+for(let k=0;k<n;k++)foes.push({x:x+w*.55+k*90,y:280,w:30,h:30,min:x+80,max:x+w-40,v:(50+lv*14)*(k?1:-1)});
+if(lv&&i%3==0)spikes.push({x:x+w*.3,y:292,w:34,h:18});
+}
+x+=w+rnd(70,95+lv*11);i++;
+}
+[.25,.55,.85].forEach(f=>{const s=segs[Math.floor(segs.length*f)];keys.push({x:s.x+s.w/2,y:205});plats.push({x:s.x+s.w/2-50,y:235,w:100})});
+}
+hearts=5;check=60;cool=0;place();
+who=0;$('swap').hidden=$('light').hidden=lv!=5;
+}
+function place(){p={x:check,y:200,w:24,h:42,vx:0,vy:0,dir:1,ground:false};trail={x:check-40,y:268};cam=Math.max(0,check-200);hurtT=1.5}
+function begin(){const l=L[lv];story('Level '+(lv+1)+': '+l.n,l.story,()=>{build();on=true})}
+function hurt(fall){
+if(hurtT>0&&!fall)return;hearts--;hurtT=1.5;
+if(hearts<=0)return story('Try again','Nilu believes in you, Cookie!',()=>{build();on=true});
+if(fall){const h=hearts;place();hearts=h}else p.vy=-350;
+}
+const hit=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+function say(t){msg=t;msgT=2}
+function clear(){
+const last=lv==5,l=L[lv];
+story(last?'Together forever':'You found Nilu!',l.end+' Coins: '+score,()=>{if(last){lv=0;score=0}else lv++;try{localStorage.setItem('cn-level',lv)}catch(e){}begin()});
+}
+function swap(){if(on&&lv==5){who=1-who;say('Playing as '+(who?'Nilu':'Cookie'))}}
+function light(){if(on&&lv==5&&who==1&&cool<=0){cool=1.5;beam={x:p.x+12,y:p.y+14,t:0}}else if(on&&who==0)say('Switch to Nilu for Light')}
+function update(dt){
+hurtT-=dt;cool-=dt;msgT-=dt;
+const d=(input.right||0)-(input.left||0);if(d)p.dir=d;p.vx=d*230;
+if(input.jump&&p.ground){p.vy=-620;p.ground=false}
+const foot=p.y+p.h;
+p.x=Math.max(0,p.x+p.vx*dt);p.vy+=1600*dt;p.y+=p.vy*dt;p.ground=false;
+if(lv==5)p.x=Math.min(p.x,L[5].len-p.w);
+for(const s of segs.map(s=>({...s,y:310,main:1})).concat(plats)){
+if(p.vy>=0&&foot<=s.y+4&&p.y+p.h>=s.y&&p.x+p.w>s.x&&p.x<s.x+s.w){p.y=s.y-p.h;p.vy=0;p.ground=true;if(s.main&&lv<5)check=Math.max(check,s.x+30)}
+}
+if(p.y>400)return hurt(true);
+trail.x+=(p.x-p.dir*38-trail.x)*Math.min(1,dt*6);trail.y+=(p.y-trail.y)*Math.min(1,dt*8);
+for(const f of foes){
+f.x+=f.v*dt;if(f.x<f.min)f.v=Math.abs(f.v);if(f.x>f.max)f.v=-Math.abs(f.v);
+if(!f.dead&&hit(p,f)){if(p.vy>0&&foot<f.y+14){f.dead=1;p.vy=-420;score+=5}else hurt()}
+}
+if(spikes.some(s=>hit(p,s)))hurt();
+for(const c of coins)if(!c.got&&hit(p,{x:c.x-9,y:c.y-9,w:18,h:18})){c.got=1;score++}
+for(const k of keys)if(!k.got&&hit(p,{x:k.x-14,y:k.y-14,w:28,h:28})){k.got=1;say('Key found!')}
+if(!on)return;
+if(boss){
+const b=boss;b.open-=dt;b.safe-=dt;b.shot-=dt;
+b.x+=b.dir*(70+(8-b.hp)*12)*dt;if(b.x<350)b.dir=1;if(b.x>1150)b.dir=-1;
+if(b.shot<0){b.shot=2.4-(8-b.hp)*.12;const dx=p.x-b.x,dy=p.y-b.y,n=Math.hypot(dx,dy)||1;orbs.push({x:b.x+40,y:b.y+30,w:16,h:16,vx:dx/n*180,vy:dy/n*180})}
+for(const o of orbs){o.x+=o.vx*dt;o.y+=o.vy*dt;if(hit(p,o)){o.gone=1;hurt();if(!on)return}}
+orbs=orbs.filter(o=>!o.gone&&o.y<320&&o.y>-20&&Math.abs(o.x-b.x)<800);
+if(beam){const dx=b.x+40-beam.x,dy=b.y+40-beam.y,n=Math.hypot(dx,dy)||1;beam.x+=dx/n*500*dt;beam.y+=dy/n*500*dt;if(n<30){beam=null;b.open=6;say('Shield broken! Switch to Cookie and jump!')}}
+if(hit(p,b)){
+if(who==0&&b.open>0&&p.vy>0&&foot<b.y+30){p.vy=-600;b.hp--;b.open=0;b.safe=1;hurtT=1;if(!b.hp)clear()}
+else if(b.safe<=0){hurt();p.x+=p.x<b.x?-60:60}
+}
+}else{
+const goal=segs[segs.length-1].x+200;
+if(p.x>goal-30){if(keys.every(k=>k.got))clear();else{p.x=goal-30;say('Missing keys! Go back and find them.')}}
+}
+cam+=(Math.max(0,p.x-240)-cam)*Math.min(1,dt*8);
+if(lv==5)cam=Math.min(cam,L[5].len-640);
+}
+function rr(x,y,w,h,r,c){g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function dot(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function nilu(x,y,dir){
+const step=Math.sin(x/12)*3,cx=x+12,tri=(a,b,c,d,col)=>{g.fillStyle=col;g.beginPath();g.moveTo(cx-a,b);g.lineTo(cx+a,b);g.lineTo(cx+c,d);g.lineTo(cx-c,d);g.fill()};
+rr(cx-14,y-4,28,34,13,'#3a1f16');dot(cx-dir*10,y,7,'#3a1f16');
+rr(cx-7,y+34+step/2,5,8-step/2,2,'#f7c5a0');rr(cx+2,y+34-step/2,5,8+step/2,2,'#f7c5a0');
+tri(6,y+20,16,y+37,'#ff5fa2');rr(cx-16,y+34,32,4,2,'#ffd66b');rr(cx-7,y+26,14,3,1,'#ffd66b');
+dot(cx,y+10,12,'#ffd9bd');
+g.fillStyle='#3a1f16';g.beginPath();g.arc(cx,y+8,12.5,3.3,6.1);g.quadraticCurveTo(cx+2,y+1,cx-12,y+9);g.fill();
+for(const s of[-4.5,4.5]){const ex=cx+s+dir*1.5;dot(ex,y+11,2.8,'#2a1530');dot(ex+1,y+10,1,'#fff');dot(cx+s*1.8+dir,y+16,2.4,'#ff8fab99')}
+g.strokeStyle='#c2305f';g.lineWidth=1.5;g.beginPath();g.arc(cx+dir*1.5,y+15,3,.4,2.7);g.stroke();
+for(let i=0;i<5;i++)dot(cx-dir*9+Math.cos(i*1.26)*4,y+Math.sin(i*1.26)*4,3,'#fff');dot(cx-dir*9,y,2.5,'#ffd23f');
+dot(cx-12,y+17,2,'#ffd66b');dot(cx+12,y+17,2,'#ffd66b');
+}
+function person(x,y,n,dir){
+if(n)return nilu(x,y,dir);
+const step=Math.sin(x/12)*4;
+rr(x+4,y+30+step/2,6,12-step/2,3,'#33264d');rr(x+14,y+30-step/2,6,12+step/2,3,'#33264d');
+rr(x+2,y+17,20,17,6,'#f08a24');
+dot(x+12,y+10,11,'#f2b98a');g.fillStyle='#2b1b12';g.beginPath();g.arc(x+12,y+8,11,3.1,6.3);g.fill();
+dot(x+10+dir*3,y+11,1.8,'#222');dot(x+17+dir*3,y+11,1.8,'#222');
+}
+function shade(x,y,w,h){rr(x,y,w,h,w/2,'#3b1f5c');dot(x+w*.33,y+h*.4,w*.09,'#ff5d5d');dot(x+w*.67,y+h*.4,w*.09,'#ff5d5d')}
+function draw(){
+const l=L[lv],s=g.createLinearGradient(0,0,0,360);s.addColorStop(0,l.sky[0]);s.addColorStop(1,l.sky[1]);g.fillStyle=s;g.fillRect(0,0,640,360);
+dot(540,60,30,lv>3?'#f4ecff':'#fff3a0');
+for(let i=-1;i<6;i++)dot(i*170-(cam*.25)%170,350,120+(i&1)*30,l.hill);
+if(!p)return;
+g.save();g.translate(-cam,0);
+for(const q of segs){rr(q.x,310,q.w,60,8,l.soil);rr(q.x,306,q.w,12,6,'#5fbf4a')}
+for(const q of plats)rr(q.x,q.y,q.w,14,7,'#b9783f');
+for(const q of spikes){g.fillStyle='#d8d8e8';for(let i=0;i<3;i++){g.beginPath();g.moveTo(q.x+i*12,310);g.lineTo(q.x+i*12+6,292);g.lineTo(q.x+i*12+12,310);g.fill()}}
+for(const c of coins)if(!c.got){dot(c.x,c.y,8,'#ffd23f');dot(c.x,c.y,4,'#fff0a8')}
+g.font='26px system-ui';for(const k of keys)if(!k.got)g.fillText('🔑',k.x-13,k.y+8);
+for(const f of foes)if(!f.dead)shade(f.x,f.y,f.w,f.h);
+if(boss){shade(boss.x,boss.y,80,90);g.fillText('👑',boss.x+27,boss.y+4);if(boss.open<=0){g.strokeStyle='#b98cff';g.lineWidth=5;g.beginPath();g.arc(boss.x+40,boss.y+45,58,0,7);g.stroke()}rr(boss.x,boss.y-34,boss.hp*10,7,3,'#ff5d5d')}
+else{const x=segs[segs.length-1].x+200;person(x+6,268,1,-1);g.strokeStyle='#4a4a5a';g.lineWidth=4;for(let i=0;i<=40;i+=10){g.beginPath();g.moveTo(x+i-2,250);g.lineTo(x+i-2,310);g.stroke()}}
+for(const o of orbs)dot(o.x+8,o.y+8,8,'#6a2fb0');
+if(beam)dot(beam.x,beam.y,10,'#fff6a0');
+if(lv==5)person(trail.x,trail.y,1-who,p.dir);
+if(hurtT<=0||Math.floor(hurtT*10)%2)person(p.x,p.y,who,p.dir);
+g.restore();
+g.fillStyle='#000a';g.fillRect(0,0,640,30);g.fillStyle='#fff';g.font='bold 16px system-ui';
+g.fillText('❤️ '+hearts+'   Coins '+score+(lv<5?'   Keys '+keys.filter(k=>k.got).length+'/3   Distance '+Math.min(100,Math.floor(p.x/l.len*100))+'%':'   King '+boss.hp+'/8'),10,21);
+if(msgT>0){g.textAlign='center';g.fillText(msg,320,55);g.textAlign='left'}
+}
+let last=performance.now();
+function loop(t){const dt=Math.min(.033,(t-last)/1000);last=t;if(on)update(dt);draw();requestAnimationFrame(loop)}
+document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;b.onpointerdown=e=>{e.preventDefault();input[k]=1};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>input[k]=0;b.oncontextmenu=e=>e.preventDefault()});
+$('swap').onpointerdown=swap;$('light').onpointerdown=light;
+const map={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',' ':'jump'};
+onkeydown=e=>{if(map[e.key]){e.preventDefault();input[map[e.key]]=1}if(!e.repeat){if(e.key=='s')swap();if(e.key=='f')light()}};
+onkeyup=e=>{if(map[e.key])input[map[e.key]]=0};
+onblur=()=>{for(const k in input)input[k]=0};
+begin();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
