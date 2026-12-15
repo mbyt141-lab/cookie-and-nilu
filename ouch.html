@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Talking Cookie 3D</title>
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;overflow:hidden;background:#2b2147;font-family:system-ui,sans-serif;color:#fff;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 0;pointer-events:none;font-weight:800}
+.row{display:flex;align-items:center;gap:8px;margin:4px 0}
+.b{width:140px;height:12px;background:#fff3;border-radius:6px;overflow:hidden}.b i{display:block;height:100%}
+#msg{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);text-align:center;color:#d9ceff;pointer-events:none}
+#bar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;gap:10px;justify-content:center}
+button{font:800 18px system-ui;border:0;border-radius:18px;background:#ffd66b;color:#2b2147;padding:14px 16px}
+</style>
+</head>
+<body>
+<div id="hud"><div class="row">🍪<div class="b"><i id="h" style="background:#ffd66b"></i></div></div><div class="row">❤️<div class="b"><i id="j" style="background:#ff6b8b"></i></div></div></div>
+<div id="msg">Tap Cookie, drag to turn him, or turn on the mic!</div>
+<div id="bar"><button id="mic">🎤 Talk</button><button id="feed">🍪 Feed</button><button id="sleep">😴 Sleep</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;document.body.prepend(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x2b2147);S.fog=new THREE.Fog(0x2b2147,9,18);
+const cam=new THREE.PerspectiveCamera(40,1,.1,50);
+S.add(new THREE.HemisphereLight(0xfff0dd,0x4a3a7a,.9));
+const sun=new THREE.DirectionalLight(0xffffff,.9);sun.position.set(3,6,4);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);S.add(sun);
+const floor=new THREE.Mesh(new THREE.CircleGeometry(4,48),new THREE.MeshStandardMaterial({color:0x4b3a85,roughness:.9}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;S.add(floor);
+const M=(c,r=.6)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const ball=(r,mat,x=0,y=0,z=0,sx=1,sy=1,sz=1,parent)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r,24,18),mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=true;(parent||S).add(m);return m};
+const cookie=new THREE.Group();S.add(cookie);
+const body=ball(1,M(0xeeb46c),0,1.1,0,1.05,.95,1,cookie);
+const chipM=M(0x4a2c1a,.8);
+for(let i=0;i<26;i++){const th=Math.random()*6.28,ph=Math.acos(Math.random()*2-1),x=Math.sin(ph)*Math.cos(th),y=Math.cos(ph),z=Math.sin(ph)*Math.sin(th);
+if(z>0&&y>-.1&&y<.8&&Math.abs(x)<.8)continue;
+const c=ball(.11,chipM,x*1.03*1.05,1.1+y*.95*1.01,z*1.01,1,.6,1,cookie);c.lookAt(x*3,1.1+y*3,z*3)}
+const eyes=[],pup=[];
+for(const s of[-1,1]){const e=new THREE.Group();e.position.set(s*.34,1.38,.86);cookie.add(e);ball(.21,M(0xffffff,.3),0,0,0,1,1.1,.6,e);pup.push(ball(.11,M(0x2a1a10,.2),s*.02,-.02,.09,1,1,.6,e));ball(.04,M(0xffffff,.1),s*.02+.04,.04,.15,1,1,1,e);eyes.push(e)}
+for(const s of[-1,1])ball(.14,M(0xff8fa0,.8),s*.6,1.1,.8,1,.7,.3,cookie);
+const mouth=ball(.22,M(0x6a1f28,.5),0,.9,.9,1,.1,.3,cookie);const tongue=ball(.12,M(0xff7a8a,.5),0,.82,.95,1,.4,.4,cookie);
+const smile=new THREE.Mesh(new THREE.TorusGeometry(.2,.03,8,20,Math.PI),M(0x6a1f28));smile.position.set(0,1.02,.95);smile.rotation.z=Math.PI;cookie.add(smile);
+const arms=[-1,1].map(s=>ball(.22,M(0xd99a52),s*1.05,.85,.25,1,1.4,1,cookie));
+const feet=[-1,1].map(s=>ball(.3,M(0xd99a52),s*.45,.15,.5,1,.6,1.3,cookie));
+let ac,an,hunger=80,joy=60,asleep=false,squash=0,chew=0,open=0,talk=0,listen=0,blink=0,mic=false,busy=false,rec=[],recLen=0,quiet=0,recording=false,yaw=0,bits=[],shake=0;
+function ctx(){if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=512;an.connect(ac.destination)}ac.resume();return ac}
+function tone(f,t,d,type='sine',v=.2){const a=ctx(),o=a.createOscillator(),n=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*1.6,t+d*.5);o.frequency.exponentialRampToValueAtTime(f*1.1,t+d);n.gain.setValueAtTime(v,t);n.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(n).connect(an);o.start(t);o.stop(t+d)}
+const say=t=>$('msg').textContent=t;
+function giggle(){const a=ctx();for(let i=0;i<4;i++)tone(520+i*70,a.currentTime+i*.11,.1,'triangle');talk=.5}
+function ouch(){
+shake=1.3;talk=1.2;say('Ouch! Ouch!');
+if('speechSynthesis' in window){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance('Ouch! Ouch!');u.pitch=2;u.rate=1.25;u.volume=1;speechSynthesis.speak(u);return}catch(e){}}
+const a=ctx();[0,.45].forEach(d=>{tone(700,a.currentTime+d,.3,'sawtooth',.15)})
+}
+function poke(py){
+if(asleep){asleep=false;say('Yawn... good morning!');return}
+squash=1;joy=Math.min(100,joy+8);
+if(py<1.2){giggle();say('Hehe, that tickles!')}else ouch()
+}
+$('feed').onclick=()=>{if(asleep)return say('Shh, Cookie is sleeping.');hunger=Math.min(100,hunger+30);chew=2;const a=ctx();for(let i=0;i<5;i++)tone(180,a.currentTime+i*.3,.12,'square',.1);
+for(let i=0;i<14;i++){const m=ball(.05,M(0xc68642),0,.9,1,1,1,1);m.userData={vx:(Math.random()-.5)*2.5,vy:Math.random()*2.5+1,vz:Math.random()*1.5,t:1};bits.push(m)}say('Nom nom nom! Yummy!')};
+$('sleep').onclick=()=>{asleep=!asleep;say(asleep?'Zzz... goodnight Cookie.':'Cookie is awake!')};
+$('mic').onclick=async()=>{
+if(mic)return say('Mic is on. Just talk!');
+try{
+const a=ctx(),s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+const src=a.createMediaStreamSource(s),p=a.createScriptProcessor(4096,1,1),z=a.createGain();z.gain.value=0;
+p.onaudioprocess=e=>{
+if(busy||asleep)return;
+const d=e.inputBuffer.getChannelData(0);let sum=0;for(let i=0;i<d.length;i++)sum+=d[i]*d[i];
+const rms=Math.sqrt(sum/d.length);listen=Math.min(1,rms*12);
+if(rms>.035){recording=true;quiet=0}else if(recording)quiet+=d.length;
+if(recording){rec.push(new Float32Array(d));recLen+=d.length;
+if(quiet>a.sampleRate*.7||recLen>a.sampleRate*6){const keep=recLen;recording=false;if(keep>a.sampleRate*.5)playBack(keep);rec=[];recLen=0;quiet=0}}
+};
+src.connect(p);p.connect(z).connect(a.destination);mic=true;$('mic').textContent='🎤 Listening';say('Say something to Cookie!');
+}catch(e){say('Mic blocked. Allow the microphone and try again.')}
+};
+function playBack(len){
+const a=ctx(),b=a.createBuffer(1,len,a.sampleRate);let o=0;for(const c of rec){b.getChannelData(0).set(c,o);o+=c.length}
+const s=a.createBufferSource();s.buffer=b;s.playbackRate.value=1.7;s.connect(an);busy=true;talk=len/a.sampleRate/1.7+.2;
+s.onended=()=>{busy=false;joy=Math.min(100,joy+5)};s.start();say('Cookie repeats you!');
+}
+function lvl(){if(!an||!busy)return 0;const d=new Uint8Array(an.fftSize);an.getByteTimeDomainData(d);let m=0;for(const v of d)m=Math.max(m,Math.abs(v-128));return Math.min(1,m/70)}
+const ray=new THREE.Raycaster(),pt=new THREE.Vector2();let down=null,moved=0;
+const cv=R.domElement;
+cv.onpointerdown=e=>{down={x:e.clientX,yaw};moved=0;cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!down)return;moved=Math.max(moved,Math.abs(e.clientX-down.x));yaw=down.yaw-(e.clientX-down.x)*.01};
+cv.onpointerup=e=>{if(down&&moved<8){pt.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(pt,cam);const h=ray.intersectObject(body)[0];if(h)poke(h.point.y)}down=null};
+function size(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=innerWidth<innerHeight?52:40;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+let last=performance.now();
+function frame(t){
+const dt=Math.min(.05,(t-last)/1000),s=t/1000;last=t;
+hunger=Math.max(0,hunger-dt*.6);joy=Math.max(0,joy-dt*.4);squash=Math.max(0,squash-dt*2.5);chew=Math.max(0,chew-dt);talk=Math.max(0,talk-dt);shake=Math.max(0,shake-dt);blink-=dt;if(blink<-3)blink=.15;
+const l=lvl(),to=chew>0?(Math.sin(t/90)+1)*.35:Math.max(l,talk>0&&!busy?.5+Math.sin(t/60)*.4:0);open+=(to-open)*.4;
+mouth.visible=tongue.visible=open>.08;smile.visible=!mouth.visible;
+mouth.scale.y=.03+open*.22;tongue.position.y=.9-open*.12;
+const shut=asleep||blink>0||shake>.3;eyes.forEach(e=>{e.scale.y+=((shut?.08:1+listen*.25)-e.scale.y)*.4;e.scale.x=e.scale.z=1+listen*.2});
+pup.forEach(p=>p.position.x=Math.sin(s*.8)*.03);
+const sq=Math.sin(squash*6)*.12*squash;cookie.scale.set(1+sq,1-sq,1+sq);
+cookie.position.y=asleep?0:Math.abs(Math.sin(s*2.2))*.03+(talk>0?Math.abs(Math.sin(s*14))*.06:0);
+cookie.rotation.z=asleep?.08:Math.sin(s*1.4)*.03+(busy?Math.sin(s*9)*.06:0)+Math.sin(s*34)*.2*Math.min(1,shake);
+cookie.rotation.x=Math.sin(s*28)*.12*Math.min(1,shake);
+arms.forEach((a,i)=>a.rotation.z=(i?-1:1)*(busy||talk>0?-.8+Math.sin(s*12+i*3)*.5:Math.sin(s*2+i)*.1));
+cookie.rotation.y+=(yaw-cookie.rotation.y)*.15;
+cam.position.set(0,2.1,6.2);cam.lookAt(0,1.1,0);
+for(const b of bits){const u=b.userData;u.vy-=6*dt;b.position.x+=u.vx*dt;b.position.y+=u.vy*dt;b.position.z+=u.vz*dt;u.t-=dt;b.scale.setScalar(Math.max(.01,u.t))}
+bits=bits.filter(b=>{if(b.userData.t<=0){S.remove(b);return false}return true});
+$('h').style.width=hunger+'%';$('j').style.width=joy+'%';
+R.render(S,cam);requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
