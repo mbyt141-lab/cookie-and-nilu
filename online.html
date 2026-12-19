@@ -75,7 +75,7 @@ x+=w+gp;i++;
 [.22,.52,.82].forEach((f,k)=>{const s=segs[Math.floor(segs.length*f)],px=s.x+s.w/2-50;plats.push({x:px,y:GY-105,w:100});keys.push({id:k,x:px+50,y:GY-135,got:0})});
 const ls=segs[segs.length-1];exitX=ls.x+ls.w-130;
 }
-worldEnd=segs[segs.length-1].x+segs[segs.length-1].w;foes.forEach(f=>{f.x=f.cx;f.y=f.k=='w'?GY-15:f.cy});
+worldEnd=segs[segs.length-1].x+segs[segs.length-1].w;foes.forEach(f=>{f.x=f.cx;f.y=f.k=='w'?GY-15:f.cy;f.f=1});
 P.x=role?100:60;P.y=GY-60;P.vx=P.vy=0;P.hearts=3;P.inv=1;P.cp=P.x;waitRetry=false;lt=0;cam=0;ps.length=0;burst=null;cdL=0;R.x=R.tx=role?60:100;R.y=R.ty=GY-60;
 }
 function banner(t,x,ms,cb){playing=false;$('bt').textContent=t;$('bx').textContent=x;$('ban').hidden=false;clearTimeout(tm);tm=setTimeout(()=>{$('ban').hidden=true;cb&&cb()},ms)}
@@ -253,7 +253,7 @@ g.textAlign='right';g.fillText(L.n,W-14,24);if(role==1&&!solo&&playing){g.fillSt
 if(!solo&&conn&&conn.open){g.fillStyle='#6aff8a';g.beginPath();g.arc(W-14,66,5,0,6.283);g.fill()}
 }
 let last=performance.now();
-function loop(t){const dt=Math.min(.033,(t-last)/1000);last=t;T=t/1000;if(playing)update(dt);render(dt);requestAnimationFrame(loop)}
+function loop(t){const dt=Math.min(.033,(t-last)/1000);last=t;T=t/1000;try{if(playing)update(dt);render(dt)}catch(e){console.error(e);g.restore&&0}requestAnimationFrame(loop)}
 build(0);requestAnimationFrame(loop);
 </script>
 </body>
