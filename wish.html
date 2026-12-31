@@ -114,7 +114,7 @@ h1{font-size:30px}h2{font-size:28px}
 <section class="st" id="s-door"><h2>Open the door</h2><p class="sub">something is waiting inside</p><div id="door"><div class="lg"></div><div class="dl"></div><div class="dr"></div></div><div class="card hid" id="dmsg"></div><button class="btn hid" id="n-door">Next</button></section>
 <section class="st" id="s-stars"><h2>A memory in every star</h2><p class="sub">tap each star</p><div id="sky"><svg id="lines"></svg></div><div class="card" id="mcard" style="min-height:64px">…</div><button class="btn hid" id="n-stars">Next</button></section>
 <section class="st" id="s-jar"><h2>Catch the fireflies</h2><p class="sub">each one holds a reason</p><div id="fz"><div id="jar"></div></div><div class="card" id="fcard" style="min-height:64px">…</div><button class="btn hid" id="n-jar">Next</button></section>
-<section class="st" id="s-lan"><h2>Make it a wish</h2><p class="sub">press and hold the lantern</p><div id="lan"><div class="bd" id="lt"></div><div class="fm"></div></div><div id="ring"><i id="rg"></i></div><p class="sub hid" id="lmsg">Your promise is in the sky ✨</p></section>
+<section class="st" id="s-lan"><h2>Make it a wish</h2><p class="sub" id="bhint">Tap the button, then blow on your phone like you are blowing out a candle 🕯️</p><div id="lan"><div class="bd" id="lt"></div><div class="fm"></div></div><div id="ring"><i id="rg"></i></div><button class="btn" id="blow">🌬️ Tap, then blow (fuuu)</button><p class="sub" id="alt" style="font-size:12px;margin-top:10px">can not blow? press and hold the lantern instead</p><p class="sub hid" id="lmsg">Your promise is in the sky ✨</p></section>
 <section class="st" id="s-fw"><canvas id="fw"></canvas><div id="cd"></div><div id="nyw" class="hid"><div class="h">Happy New Year</div><div class="y" id="yr">2027</div><div class="n" id="nm"></div></div><button class="btn hid" id="n-fw" style="position:relative;z-index:2">Next</button></section>
 <section class="st" id="s-end"><h2>Our promise</h2><div class="card"><div class="vow" id="e_v"></div><p class="sub" id="e_f" style="margin-top:10px"></p></div><button class="btn wa" id="reply">Reply on WhatsApp</button><button class="btn alt" id="again">Watch again</button><button class="btn alt" id="mine">Make one for someone you love</button></section>
 </div>
@@ -155,11 +155,11 @@ $('lt').textContent=d.vow||'Always with you';$('e_v').textContent='“'+(d.vow||
 $('reply').classList.toggle('hid',false);
 resetAll();go(0);$('back').classList.toggle('hid',!preview);
 }
-function resetAll(){$('env').classList.remove('open');$('n-env').classList.add('hid');$('door').classList.remove('open');$('dmsg').classList.add('hid');$('n-door').classList.add('hid');$('hmsg').textContent='';hDone=false;caughtN=0;starN=0;lanDone=false;$('lan').classList.remove('go');$('lmsg').classList.add('hid');$('rg').style.width='0';$('cd').textContent='';$('nyw').classList.add('hid');$('n-fw').classList.add('hid');$('n-stars').classList.add('hid');$('n-jar').classList.add('hid');$('mcard').textContent='…';$('fcard').textContent='…'}
+function resetAll(){$('env').classList.remove('open');$('n-env').classList.add('hid');$('door').classList.remove('open');$('dmsg').classList.add('hid');$('n-door').classList.add('hid');$('hmsg').textContent='';hDone=false;caughtN=0;starN=0;lanDone=false;$('lan').classList.remove('go');$('lmsg').classList.add('hid');$('rg').style.width='0';$('blow').classList.remove('hid');$('alt').classList.remove('hid');$('bhint').textContent='Tap the button, then blow on your phone like you are blowing out a candle 🕯️';$('cd').textContent='';$('nyw').classList.add('hid');$('n-fw').classList.add('hid');$('n-stars').classList.add('hid');$('n-jar').classList.add('hid');$('mcard').textContent='…';$('fcard').textContent='…'}
 function go(n){
 cur=n;var id=order[n];Array.prototype.forEach.call(document.querySelectorAll('.st'),function(s){s.classList.toggle('on',s.id==='s-'+id)});
 Array.prototype.forEach.call($('dots').children,function(d,i){d.classList.toggle('on',i<=n)});
-fwRun=false;clearInterval(fwTimer);
+fwRun=false;clearInterval(fwTimer);stopBlow();
 if(id=='heart')heartInit();if(id=='stars')starsInit();if(id=='jar')jarInit();if(id=='fw')fwInit();
 }
 function next(){if(cur<order.length-1)go(cur+1)}
@@ -199,7 +199,21 @@ var lanDone=false,lanT=0,lanTimer=null;
 (function(){var l=$('lan');function start(e){if(lanDone)return;e.preventDefault&&e.preventDefault();var t0=performance.now();clearInterval(lanTimer);lanTimer=setInterval(function(){var k=Math.min(1,(performance.now()-t0)/1100);$('rg').style.width=(k*100)+'%';if(k>=1){clearInterval(lanTimer);launch()}},30)}
 function stop(){if(lanDone)return;clearInterval(lanTimer);$('rg').style.width='0'}
 l.onpointerdown=start;l.onpointerup=stop;l.onpointerleave=stop;l.onpointercancel=stop;l.oncontextmenu=function(e){e.preventDefault()}})();
-function launch(){lanDone=true;$('lan').classList.add('go');$('lmsg').classList.remove('hid');setTimeout(function(){if(order[cur]=='lan')next()},4200)}
+var bAc,bAn,bData,bStream=null,bProg=0,bBase=0,bT0=0,bLevel=0,bPrev=0,bS=0;
+$('blow').onclick=function(){if(lanDone)return;var b=this;
+if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('bhint').textContent='Your browser can not use the mic here. Press and hold the lantern instead.';b.classList.add('hid');return}
+navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}).then(function(st){
+bStream=st;bAc=new (window.AudioContext||window.webkitAudioContext)();bAc.resume();var src=bAc.createMediaStreamSource(st);bAn=bAc.createAnalyser();bAn.fftSize=1024;src.connect(bAn);bData=new Uint8Array(bAn.fftSize);
+b.classList.add('hid');$('bhint').textContent='Now blow gently on the phone… fuuuu 🌬️';bT0=bPrev=performance.now();bProg=0;bBase=0;bS=0;blowLoop()
+}).catch(function(){$('bhint').textContent='Mic is blocked. Press and hold the lantern instead.';b.classList.add('hid')})};
+function blowLoop(){if(lanDone||order[cur]!='lan'||!bStream){stopBlow();return}
+bAn.getByteTimeDomainData(bData);var m=0;for(var i=0;i<bData.length;i++){var v=(bData[i]-128)/128;m+=v*v}var rms=Math.sqrt(m/bData.length),t=performance.now(),dt=Math.min(.1,(t-bPrev)/1000);bPrev=t;bS=bS*.6+rms*.4;
+if(t-bT0<700){bBase=bBase*.9+rms*.1}else{var th=Math.min(.2,Math.max(.05,bBase*3));if(bS>th)bProg+=dt*1.8;else bProg=Math.max(0,bProg-dt*1.0)}
+bLevel=bLevel*.7+Math.min(1,rms*6)*.3;$('rg').style.width=Math.min(100,bProg*100)+'%';
+var fm=document.querySelector('#lan .fm');fm.style.width=(22+bLevel*16)+'px';fm.style.height=(34+bLevel*34)+'px';fm.style.marginLeft=(-(22+bLevel*16)/2)+'px';document.querySelector('#lan .bd').style.boxShadow='0 0 '+(50+bLevel*70)+'px '+(10+bLevel*24)+'px #ff9a2e99';
+if(bProg>=1){stopBlow();launch();return}requestAnimationFrame(blowLoop)}
+function stopBlow(){try{if(bStream)bStream.getTracks().forEach(function(t){t.stop()})}catch(e){}bStream=null;try{if(bAc)bAc.close()}catch(e){}bAc=null}
+function launch(){lanDone=true;$('blow').classList.add('hid');$('alt').classList.add('hid');$('lan').classList.add('go');$('lmsg').classList.remove('hid');setTimeout(function(){if(order[cur]=='lan')next()},4200)}
 // fireworks + countdown
 var fwp=[],fc=$('fw'),fx=fc.getContext('2d');
 function fwInit(){fc.width=innerWidth*dpr;fc.height=innerHeight*dpr;fwp=[];$('nyw').classList.add('hid');$('n-fw').classList.add('hid');var n=3,cd=$('cd');cd.style.display='block';cd.textContent=n;
